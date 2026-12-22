@@ -13,7 +13,7 @@ jobs:
           node-version: 20
       - run: node tools/bootstrap.mjs
       - run: node --test test/
-      - run: node bin/rowdyx.js --help && node bin/rowdyx.js models
+      - run: node bin/rowdyx.js --help && node bin/rowdyx.js models && node bin/rowdyx.js doctor && npm pack --dry-run
       - name: Commit scaffold
         run: |
           git config user.name 'github-actions[bot]'
