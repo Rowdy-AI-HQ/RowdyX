@@ -1,0 +1,24 @@
+name: shell-test
+on:
+  workflow_dispatch:
+  push:
+    paths: ["src/shell-server.js", "test/shell.test.js", "Dockerfile.shell", "docker-compose.shell.yml"]
+jobs:
+  shell:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - name: Install shell deps and tools
+        run: |
+          npm init -y >/dev/null 2>&1 || true
+          npm install --no-audit --no-fund ws node-pty
+          command -v vim || sudo apt-get update && sudo apt-get install -y vim-tiny htop
+      - name: PTY test pwd/echo/resize/Ctrl+C/vim/htop
+        run: |
+          node --test test/shell.test.js
+          node -e "const p=require('node-pty');const t=p.spawn('bash',['-l'],{name:'xterm-256color',cols:100,rows:30,cwd:process.cwd(),env:process.env});let o='';t.onData(d=>o+=d);t.resize(120,40);setTimeout(()=>t.write('pwd; echo ctrlc-test; sleep 5\r'),500);setTimeout(()=>t.write('\\x03'),1500);setTimeout(()=>t.write('echo after-ctrlc; command -v vim; command -v htop; echo shell-ok\r'),2500);setTimeout(()=>{console.log(o);if(!o.includes('after-ctrlc')||!o.includes('shell-ok'))process.exit(1);t.kill();},6000);"
+      - name: Docker sandbox build
+        run: docker build -f Dockerfile.shell -t rowdyx-shell .
