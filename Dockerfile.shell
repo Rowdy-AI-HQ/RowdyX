@@ -1,0 +1,19 @@
+# RowdyX isolated shell sandbox (Replit-style): one container per workspace.
+# Build: docker build -f Dockerfile.shell -t rowdyx-shell .
+# Run via docker-compose.shell.yml (resource caps, read-only root, no-new-privileges).
+FROM node:20-bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      bash git curl vim-tiny htop procps python3 make g++ ca-certificates \
+    && rm -rf /var/lib/apt/lists/* \
+    && useradd -m -s /bin/bash rowdyx \
+    && mkdir -p /workspace && chown rowdyx:rowdyx /workspace
+WORKDIR /app
+COPY package.json ./
+# ws + node-pty are required for the real PTY shell; install even if optional in package.json
+RUN npm install --omit=dev --no-audit --no-fund ws node-pty || npm install --no-audit --no-fund ws node-pty
+COPY src/shell-server.js ./src/shell-server.js
+USER rowdyx
+ENV ROWDYX_WORKSPACE=/workspace HOST=0.0.0.0 PORT=8787 TERM=xterm-256color
+EXPOSE 8787
+# ROWDYX_TOKEN must be supplied at runtime; server refuses to start without it.
+CMD ["node", "src/shell-server.js"]
