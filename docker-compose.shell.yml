@@ -1,0 +1,37 @@
+# One isolated sandbox container per workspace (Replit-style).
+# Usage: ROWDYX_TOKEN=choose-a-long-secret docker compose -f docker-compose.shell.yml up --build
+# Then tunnel 127.0.0.1:8787 with your Cloudflare Tunnel. Never publish unauthenticated.
+services:
+  shell:
+    build:
+      context: .
+      dockerfile: Dockerfile.shell
+    container_name: rowdyx-shell-${ROWDYX_WORKSPACE_NAME:-default}
+    restart: unless-stopped
+    environment:
+      ROWDYX_TOKEN: ${ROWDYX_TOKEN:?set ROWDYX_TOKEN}
+      ROWDYX_WORKSPACE: /workspace
+    ports:
+      - "127.0.0.1:8787:8787"
+    volumes:
+      - workspace:/workspace
+    # Resource caps + hardening
+    cpus: "1.0"
+    mem_limit: 512m
+    memswap_limit: 512m
+    pids_limit: 256
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+      - /home/rowdyx:size=64m,mode=0755
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    ulimits:
+      nofile:
+        soft: 1024
+        hard: 2048
+      nproc: 256
+volumes:
+  workspace:
