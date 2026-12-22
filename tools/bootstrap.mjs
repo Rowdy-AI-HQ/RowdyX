@@ -4,7 +4,7 @@ import {mkdirSync,writeFileSync,readdirSync,statSync} from 'node:fs';
 import {dirname,join} from 'node:path';
 let n=0;function w(p,c){mkdirSync(dirname(p),{recursive:true});writeFileSync(p,c.endsWith('\n')?c:c+'\n');n++;}
 const J=v=>JSON.stringify(v,null,2);
-w('package.json',J({name:'rowdyx',version:'0.1.0',description:'Original terminal coding agent powered by Rowdy models (APIv2/APIv3), with desktop app and safe remote server.',type:'module',license:'MIT',author:'Rowdy-AI-HQ',homepage:'https://github.com/Rowdy-AI-HQ/RowdyX',repository:{type:'git',url:'https://github.com/Rowdy-AI-HQ/RowdyX.git'},bin:{rowdyx:'./bin/rowdyx.js'},main:'desktop/main.cjs',engines:{node:'>=18'},scripts:{start:'node bin/rowdyx.js',test:'node --test test/',serve:'node bin/rowdyx.js serve',desktop:'electron .','dist:win':'electron-builder --win nsis','dist:mac':'electron-builder --mac dmg','dist:linux':'electron-builder --linux AppImage'},devDependencies:{electron:'^33.2.1','electron-builder':'^25.1.8'},build:{appId:'com.rowdyai.rowdyx',productName:'RowdyX',files:['desktop/**','src/**','bin/**','package.json','README.md','LICENSE'],directories:{output:'dist'},win:{target:'nsis'},mac:{target:'dmg',category:'public.app-category.developer-tools'},linux:{target:'AppImage',category:'Development'}}}));
+w('package.json',J({name:'rowdyx',version:'0.1.0',description:'Original terminal coding agent powered by Rowdy models (APIv2/APIv3), with desktop app and safe remote server.',type:'module',license:'MIT',author:'Rowdy-AI-HQ',homepage:'https://github.com/Rowdy-AI-HQ/RowdyX',repository:{type:'git',url:'https://github.com/Rowdy-AI-HQ/RowdyX.git'},bin:{rowdyx:'./bin/rowdyx.js'},files:['bin','src','desktop','docs','README.md','LICENSE','CHANGELOG.md'],keywords:['rowdy','ai','cli','coding-agent','terminal','cloudflare','workers'],publishConfig:{access:'public'},main:'desktop/main.cjs',engines:{node:'>=18'},scripts:{start:'node bin/rowdyx.js',test:'node --test test/',serve:'node bin/rowdyx.js serve',desktop:'electron .','dist:win':'electron-builder --win nsis','dist:mac':'electron-builder --mac dmg','dist:linux':'electron-builder --linux AppImage'},devDependencies:{electron:'^33.2.1','electron-builder':'^25.1.8'},build:{appId:'com.rowdyai.rowdyx',productName:'RowdyX',files:['desktop/**','src/**','bin/**','package.json','README.md','LICENSE'],directories:{output:'dist'},win:{target:'nsis'},mac:{target:'dmg',category:'public.app-category.developer-tools'},linux:{target:'AppImage',category:'Development'}}}));
 w('.gitignore','node_modules/\ndist/\n*.log\n.env\n.DS_Store\n');
 w('bin/rowdyx.js',"#!/usr/bin/env node\nimport {main} from '../src/cli.js';\nmain(process.argv.slice(2)).catch(e=>{console.error('rowdyx: '+e.message);process.exitCode=1;});\n");
 w('src/config.js',`
@@ -87,7 +87,7 @@ import {runWithApproval} from './runner.js';
 import {startRemoteServer,DEMO_COMMANDS} from './server.js';
 export function parseArgs(argv){const out={command:'chat',args:[],model:DEFAULT_MODEL,yes:false,demo:false};const rest=[...argv];
  for(let i=0;i<rest.length;i++){const a=rest[i];if(a==='--model')out.model=resolveModel(rest[++i]);else if(a.startsWith('--model='))out.model=resolveModel(a.slice(8));else if(a==='--yes'||a==='-y')out.yes=true;else if(a==='--demo')out.demo=true;else if(a==='--file')out.file=rest[++i];else if(a==='--search')out.search=rest[++i];else if(a==='--port')out.port=Number(rest[++i]);else if(a==='--help'||a==='-h')out.command='help';else if(a==='--version'||a==='-v')out.command='version';else out.args.push(a);}
- if(out.args.length&&['ask','chat','models','read','list','search','edit','write','run','serve','image','help','version'].includes(out.args[0]))out.command=out.args.shift();
+ if(out.args.length&&['ask','chat','models','read','list','search','edit','write','run','serve','image','cf','cloudflare','doctor','init','help','version'].includes(out.args[0]))out.command=out.args.shift();
  else if(out.args.length)out.command='ask';
  return out;}
 export const HELP=['RowdyX '+VERSION+' — original terminal coding agent (Rowdy models, default rowdy-3.0 highest/best)','',
@@ -251,5 +251,23 @@ CI runs tests on every push/PR. Pushing a v* tag (or dispatching the
 release workflow) builds Windows/macOS/Linux desktop apps and creates
 a GitHub release. MIT licensed; see LICENSE.
 `);
-function count(p){let t=0;for(const e of readdirSync(p)){if(e==='node_modules'||e==='.git')continue;const f=join(p,e);t+=statSync(f).isDirectory()?count(f):1;}return t;}
+w('src/cloudflare.js',"export const WRANGLER_COMMANDS={deploy:'npx wrangler deploy',dev:'npx wrangler dev',tail:'npx wrangler tail',whoami:'npx wrangler whoami',login:'npx wrangler login','pages-deploy':'npx wrangler pages deploy .','kv-list':'npx wrangler kv namespace list','d1-list':'npx wrangler d1 list','r2-list':'npx wrangler r2 bucket list'};
+export function wranglerCommand(name,args=[]){const base=WRANGLER_COMMANDS[name];if(!base)throw new Error('unknown_cloudflare_command: '+name+' (valid: '+Object.keys(WRANGLER_COMMANDS).join(', ')+')');const clean=args.map(a=>String(a).replace(/[^A-Za-z0-9_@%+=:,./-]/g,''));return base+(clean.length?' '+clean.join(' '):'');}
+export function wranglerToml(name='rowdyx-worker'){return 'name = \"'+name+'\"\nmain = \"src/index.js\"\ncompatibility_date = \"2026-12-22\"\n\n# Workers AI binding (Rowdy APIv2 uses the same pattern)\n[ai]\nbinding = \"AI\"\n';}
+"); w('test/cloudflare.test.js',"import test from 'node:test';import assert from 'node:assert/strict';import {readFileSync} from 'node:fs';
+import {wranglerCommand,wranglerToml} from '../src/cloudflare.js';
+test('cloudflare commands + npm package',()=>{assert.equal(wranglerCommand('deploy'),'npx wrangler deploy');assert.match(wranglerCommand('tail',['--format','json']),/wrangler tail/);assert.throws(()=>wranglerCommand('nope'),/unknown_cloudflare/);assert.match(wranglerToml(),/binding = \"AI\"/);const pkg=JSON.parse(readFileSync(new URL('../package.json',import.meta.url),'utf8'));assert.equal(pkg.bin.rowdyx,'./bin/rowdyx.js');assert.equal(pkg.publishConfig.access,'public');assert.ok(pkg.files.includes('bin'));});
+"); w('docs/NPM.md','# npm
+
+Install: npm i -g rowdyx, or run without installing: npx rowdyx --help. From source: npm link. Publish-ready package.json (bin, files, publishConfig public). Verify before publishing: npm pack --dry-run and npm test. Do not publish without an npm token and approval: npm publish --access public.
+'); w('docs/CLOUDFLARE.md','# Cloudflare
+
+RowdyX wraps Wrangler with approval: rowdyx cf whoami | login | dev | deploy | tail | pages-deploy | kv-list | d1-list | r2-list. rowdyx init writes wrangler.toml with a Workers AI binding. API flow: RowdyX -> APIv3 gateway -> APIv2 -> Rowdy, all Cloudflare Workers. Secrets stay in Wrangler/Cloudflare, never in source.
+'); w('wrangler.toml.example','name = "rowdyx-worker"
+main = "src/index.js"
+compatibility_date = "2026-12-22"
+
+[ai]
+binding = "AI"
+'); function count(p){let t=0;for(const e of readdirSync(p)){if(e==='node_modules'||e==='.git')continue;const f=join(p,e);t+=statSync(f).isDirectory()?count(f):1;}return t;}
 console.log('RowdyX bootstrap wrote '+n+' files; repo files (excluding .git): '+count('.'));
